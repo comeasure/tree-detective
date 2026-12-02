@@ -243,16 +243,23 @@ export function Detective() {
       <div className="page">
         <h1 className="page-title">探案现场</h1>
         <p className="page-sub">
-          拍一张或选一张树木照片。系统用 Pl@ntNet 视觉引擎识别树种，再按该种的真实性状出题——不是统一假题。
+          拍一张树木照片开始探案。识种引擎只提供参考候选，可能认错——真正的判断靠你的观察。
         </p>
-        <div className="mode-badge">Pl@ntNet 识种 · 两阶段观察</div>
+        <div className="mode-badge">叶片近景优先 · 参考识种 · 两阶段观察</div>
+
+        <div className="capture-tip" role="note">
+          <p className="capture-tip-title">拍照建议</p>
+          <p className="capture-tip-text">
+            优先拍<strong>叶片近景</strong>：一张正面、完整、对焦清晰的叶子（或一小枝），比远景全株更容易认准。树皮特写可作补充；纯远景、逆光、严重遮挡时置信往往偏低。
+          </p>
+        </div>
 
         <div className="stage-map" aria-label="探案两阶段">
           <div className="stage-map-item">
             <span className="stage-map-tag">A</span>
             <div>
               <strong>侦探识种</strong>
-              <p>按识种结果出叶型/树形/树皮题 → 最后猜树种</p>
+              <p>按参考候选出叶型/树形/树皮题 → 最后猜树种</p>
             </div>
           </div>
           <div className="stage-map-item">
@@ -278,7 +285,7 @@ export function Detective() {
               ◎
             </span>
             <p className="upload-title">{busy ? '正在识种…' : '拍照识别'}</p>
-            <p className="upload-hint">打开相机拍摄这一棵树</p>
+            <p className="upload-hint">优先拍叶片近景</p>
           </label>
           <label className={`capture-tile${busy ? ' busy' : ''}`}>
             <input
@@ -292,11 +299,11 @@ export function Detective() {
               ▤
             </span>
             <p className="upload-title">{busy ? '正在识种…' : '相册上传'}</p>
-            <p className="upload-hint">从相册或文件中选择</p>
+            <p className="upload-hint">选清晰的叶片或树皮图</p>
           </label>
         </div>
         <p className="capture-footnote">
-          识种由服务端调用 Pl@ntNet（Powered by Pl@ntNet）。图片仅用于本次识别请求。
+          识种由服务端调用 Pl@ntNet（Powered by Pl@ntNet）。排名第一不是定论；图片仅用于本次识别请求。
         </p>
       </div>
     )
@@ -381,9 +388,11 @@ export function Detective() {
       <div className={`stage-banner${phase === 'stageB' ? ' soft' : ''}`}>
         {phase === 'stageB'
           ? '无标准答案 · 记录你对这一棵的判断'
-          : recognition?.provider === 'plantnet'
-            ? '题目按 Pl@ntNet 识种结果生成 · 答完线索后再揭晓树种与奖励'
-            : '有参考答案 · 答完所有线索后再揭晓树种与林地奖励'}
+          : recognition?.lowConfidence
+            ? '识种置信偏低 · 题目仅按参考候选生成 · 请用观察验证或推翻'
+            : recognition?.provider === 'plantnet'
+              ? '题目按参考识种候选生成 · 候选可能有误 · 答完再揭晓'
+              : '有参考答案 · 答完所有线索后再揭晓树种与林地奖励'}
       </div>
 
       {phase === 'stageA' && (
@@ -438,7 +447,7 @@ export function Detective() {
         <>
           <h2 className="quiz-prompt">你所观察的树是…</h2>
           <p className="identify-lead">
-            选项来自本次图片的 Pl@ntNet 识种候选（及同叶型常见种）。答完才会揭晓参考答案，并结算林地奖励。
+            选项均为简体常用名。它们来自参考识种候选与同叶型常见种——候选可能认错，请结合你刚做过的叶型/树皮观察来选。
           </p>
           <div className="option-list" role="listbox" aria-label="树种选项">
             {species.options.map((opt) => {
@@ -447,7 +456,7 @@ export function Detective() {
               if (speciesRevealed) {
                 if (opt.id === species.answerId) {
                   cls += ' correct'
-                  mark = ' · 识种首选'
+                  mark = ' · 参考结果'
                 } else if (opt.id === speciesPick) {
                   cls += ' wrong'
                   mark = ' · 你的选择'
@@ -473,17 +482,25 @@ export function Detective() {
           {speciesRevealed && (
             <div className="explain-panel">
               <p className="explain-label">
-                {speciesPick === species.answerId ? '推断接近识种结果' : '对照识种线索再看一眼'}
+                {speciesPick === species.answerId
+                  ? '你的推断与参考结果一致'
+                  : '对照参考结果，再核对手中的线索'}
               </p>
 
               <div className="reveal-species" aria-live="polite">
-                <p className="reveal-species-kicker">图片识种结果（不论对错都会揭晓）</p>
+                <p className="reveal-species-kicker">
+                  参考识种结果（不论对错都会揭晓 · 可能有误）
+                </p>
                 <p className="reveal-species-name">{species.answerLabel}</p>
                 {recognition?.best && (
                   <p className="reveal-species-meta">
-                    {recognition.best.scientificName}
+                    拉丁名 {recognition.best.scientificName}
                     {typeof recognition.best.score === 'number' && (
-                      <> · 置信约 {Math.round(recognition.best.score * 100)}%</>
+                      <>
+                        {' '}
+                        · 置信约 {Math.round(recognition.best.score * 100)}%
+                        {species.lowConfidence || recognition.lowConfidence ? '（偏低）' : ''}
+                      </>
                     )}
                     {recognition.provider === 'plantnet' ? ' · Pl@ntNet' : ''}
                   </p>
@@ -493,15 +510,55 @@ export function Detective() {
                   <strong>
                     {species.options.find((o) => o.id === speciesPick)?.label ?? '未选择'}
                   </strong>
-                  {speciesPick === species.answerId ? '（正确）' : '（有偏差）'}
+                  {speciesPick === species.answerId ? '（与参考一致）' : '（与参考不同——值得再观察）'}
+                </p>
+                <p className="reveal-species-caveat">
+                  引擎排名第一不是定论。若叶片形态对不上，相信你的眼睛，或换一张叶片近景重试。
                 </p>
               </div>
+
+              {species.reveal && (
+                <dl className="species-facts">
+                  <div className="species-facts-row">
+                    <dt>别名</dt>
+                    <dd>
+                      {species.reveal.aliasesZh.length
+                        ? species.reveal.aliasesZh.join('、')
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>繁体名</dt>
+                    <dd>{species.reveal.nameTraditional}</dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>英文名</dt>
+                    <dd>{species.reveal.nameEn}</dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>拉丁名</dt>
+                    <dd lang="la">{species.reveal.scientificName}</dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>种属</dt>
+                    <dd>{species.reveal.taxon}</dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>简单习性</dt>
+                    <dd>{species.reveal.habit}</dd>
+                  </div>
+                  <div className="species-facts-row">
+                    <dt>简单特征</dt>
+                    <dd>{species.reveal.features}</dd>
+                  </div>
+                </dl>
+              )}
 
               <p className="explain-text">{species.explain}</p>
 
               <div className="answer-review">
                 <p className="explain-label">阶段 A · 线索题对照</p>
-                <p className="answer-review-lead">每题对照你的选择与标准答案（终局后才揭晓）。</p>
+                <p className="answer-review-lead">每题对照你的选择与参考答案（终局后才揭晓）。</p>
                 <ul className="answer-review-list">
                   {stageA.map((q) => {
                     const userId = stageAAnswers[q.id]
@@ -518,7 +575,7 @@ export function Detective() {
                           {userLabel}
                         </p>
                         <p className="answer-review-row">
-                          <span className="answer-review-tag ok">标准答案</span>
+                          <span className="answer-review-tag ok">参考答案</span>
                           {correctLabel}
                         </p>
                         <p className="answer-review-explain">{q.explain}</p>
