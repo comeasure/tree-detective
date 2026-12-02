@@ -684,7 +684,7 @@ a {
 }
 
 .reward-toast {
-  margin-top: 12px;
+  margin: 12px 0 16px;
   padding: 12px 14px;
   border-radius: 12px;
   background: linear-gradient(120deg, rgba(226, 197, 106, 0.25), rgba(111, 173, 126, 0.2));
@@ -692,6 +692,11 @@ a {
   align-items: center;
   gap: 12px;
   animation: pop-in 0.45s ease both;
+}
+
+.explain-panel .btn-block {
+  margin-top: 4px;
+  margin-bottom: 8px;
 }
 
 .reward-toast p {
