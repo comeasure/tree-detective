@@ -64,8 +64,22 @@ const identity = buildSpeciesIdentityFromRecognition({
 })
 
 assert(identity && identity.answerId === 'pine', 'identity pine')
+assert(identity!.answerLabel === '马尾松', 'identity answerLabel')
 assert(identity!.options.some((o) => o.id === 'pine'), 'options include pine')
+assert(identity!.options.some((o) => o.id === 'cedar'), 'options include distractor cedar')
+assert(identity!.explain.includes('91%') || identity!.explain.includes('置信'), 'explain has confidence')
 assert(!identity!.options.every((o) => o.label.includes('银杏') || o.label.includes('梧桐')), 'not only ginkgo/plane')
+
+// Wrong final pick must still leave answerId / Stage A answerIds available for reveal UI
+const wrongPick = identity!.options.find((o) => o.id !== identity!.answerId)!
+assert(wrongPick && wrongPick.id !== identity!.answerId, 'wrong pick differs from answer')
+const stageAForReveal = buildStageAFromSpecies(pine)
+assert(stageAForReveal.length >= 3, 'stage A has clue questions')
+for (const q of stageAForReveal) {
+  assert(q.answerId, `stage A ${q.id} has answerId`)
+  assert(q.explain.length > 0, `stage A ${q.id} has explain`)
+  assert(q.options.some((o) => o.id === q.answerId), `stage A ${q.id} options include correct`)
+}
 
 const blobA = new Blob([new Uint8Array(200).fill(10)], { type: 'image/jpeg' })
 const blobB = new Blob([new Uint8Array(200).fill(200)], { type: 'image/jpeg' })
