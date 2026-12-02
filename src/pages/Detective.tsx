@@ -108,7 +108,7 @@ export function Detective() {
             onChange={(e) => void onFile(e.target.files?.[0])}
           />
           <p className="upload-title">{busy ? '正在观察…' : '点此上传照片'}</p>
-          <p className="upload-hint">也可从相册选择。不会上传到服务器（本地分析）。</p>
+          <p className="upload-hint">也可从相册选择 · 仅在本机分析</p>
         </label>
       </div>
     )
