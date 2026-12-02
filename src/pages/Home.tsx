@@ -18,7 +18,7 @@ export function Home() {
       </svg>
       <div className="hero-content">
         <h1 className="brand">树木侦探</h1>
-        <p className="hero-lead">学会阅读一棵树——叶、形、皮、地、光。上传照片，像侦探一样逐步观察。</p>
+        <p className="hero-lead">先识种，再读个性。拍照或上传，像侦探一样观察「这一棵」。</p>
         <div className="cta-row">
           <Link className="btn btn-primary" to="/detective">
             开始探案
