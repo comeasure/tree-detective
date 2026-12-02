@@ -97,5 +97,31 @@ export function clientIpFromRequest(request: Request): string {
   return 'unknown'
 }
 
+/** Softer quota for free Wikipedia / Wikidata enrichment lookups. */
+const ENRICH_PER_IP_WINDOW_MS = 10 * 60 * 1000
+const ENRICH_PER_IP_MAX = 30
+const enrichIpWindows = new Map<string, WindowCounter>()
+
+export function consumeEnrichQuota(ip: string): QuotaDecision {
+  const now = Date.now()
+  const key = ip || 'unknown'
+  let bucket = enrichIpWindows.get(key)
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + ENRICH_PER_IP_WINDOW_MS }
+    enrichIpWindows.set(key, bucket)
+  }
+  if (bucket.count >= ENRICH_PER_IP_MAX) {
+    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
+    return {
+      ok: false,
+      status: 429,
+      message: '百科查询过于频繁，请稍后再试。',
+      retryAfterSec,
+    }
+  }
+  bucket.count += 1
+  return { ok: true }
+}
+
 /** Max multipart body we will accept (image + form overhead). */
 export const MAX_IDENTIFY_BODY_BYTES = 8 * 1024 * 1024 + 64 * 1024

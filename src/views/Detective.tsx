@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   buildSpeciesIdentityFromRecognition,
@@ -9,13 +9,22 @@ import {
   type QuizQuestion,
   type RecognitionResult,
   type SoftQuestion,
-  type VisionHint,
+  type SpeciesRevealFacts,
 } from '../data/quizBank'
-import { cartoonTrees } from '../data/trees'
+import type { CartoonTree } from '../data/trees'
 import { speciesLibrary, speciesAsCartoon } from '../data/species'
 import { TreeCartoon } from '../components/TreeCartoon'
+import { fetchSpeciesEnrichment } from '../lib/enrichClient'
+import { paletteFromImageUrl, tinyThumbFromImageUrl } from '../lib/photoPalette'
 import { analyzeTreeImage } from '../lib/vision'
-import { loadProgress, settleCase, startSession, type Progress } from '../lib/storage'
+import {
+  formatCaseStamp,
+  loadProgress,
+  plantCaseTree,
+  settleCase,
+  startSession,
+  type Progress,
+} from '../lib/storage'
 
 type Phase = 'upload' | 'blocked' | 'stageA' | 'identify' | 'stageB' | 'done'
 
@@ -24,7 +33,6 @@ type SpeciesId = NonNullable<ReturnType<typeof buildSpeciesIdentityFromRecogniti
 export function Detective() {
   const [phase, setPhase] = useState<Phase>('upload')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [hint, setHint] = useState<VisionHint | null>(null)
   const [recognition, setRecognition] = useState<RecognitionResult | null>(null)
   const [blockMessage, setBlockMessage] = useState<string | null>(null)
   const [stageA, setStageA] = useState<QuizQuestion[]>([])
@@ -40,36 +48,19 @@ export function Detective() {
   const [softText, setSoftText] = useState('')
   const [softAcked, setSoftAcked] = useState(false)
   const [progress, setProgress] = useState<Progress>(() => loadProgress())
-  const [reward, setReward] = useState<(typeof cartoonTrees)[0] | null>(null)
+  const [reward, setReward] = useState<CartoonTree | null>(null)
+  const [rewardStamp, setRewardStamp] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [enriching, setEnriching] = useState(false)
+  const [enrichSource, setEnrichSource] = useState<string | null>(null)
+  const [earnedPlant, setEarnedPlant] = useState(false)
 
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
+  const enrichGen = useRef(0)
 
   const currentA = stageA[index]
   const currentB = stageB[index]
-
-  const candidates = useMemo(() => {
-    if (species?.answerTree) {
-      const primary = species.answerTree
-      const rest = cartoonTrees.filter((t) => t.id !== primary.id)
-      return [primary, ...rest]
-    }
-    if (!hint) return cartoonTrees
-    if (hint.leafGuess === 'needle') {
-      return [
-        ...cartoonTrees.filter((t) => t.leafType === 'needle'),
-        ...cartoonTrees.filter((t) => t.leafType !== 'needle'),
-      ]
-    }
-    if (hint.leafGuess === 'broad') {
-      return [
-        ...cartoonTrees.filter((t) => t.leafType === 'broad'),
-        ...cartoonTrees.filter((t) => t.leafType !== 'broad'),
-      ]
-    }
-    return cartoonTrees
-  }, [hint, species])
 
   const onFile = async (file: File | undefined) => {
     if (!file) {
@@ -92,7 +83,6 @@ export function Detective() {
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       const { previewUrl: url, hint: h, recognition: rec } = await analyzeTreeImage(file)
       setPreviewUrl(url)
-      setHint(h)
       setRecognition(rec)
       setReward(null)
       startSession()
@@ -137,7 +127,38 @@ export function Detective() {
       setSoftText('')
       setSoftAcked(false)
       setBlockMessage(null)
+      setEnrichSource(null)
+      setEarnedPlant(false)
+      setRewardStamp(null)
       setPhase('stageA')
+
+      // Unknown-to-local-library species: enrich from Wikipedia / Wikidata in background
+      if (!identity.profile && rec.best?.scientificName) {
+        const gen = ++enrichGen.current
+        setEnriching(true)
+        void fetchSpeciesEnrichment({
+          scientificName: rec.best.scientificName,
+          nameZh: identity.answerLabel,
+          commonNames: rec.best.commonNames,
+        }).then((facts) => {
+          if (gen !== enrichGen.current) return
+          const reveal: SpeciesRevealFacts = {
+            nameZh: facts.nameZh,
+            aliasesZh: facts.aliasesZh,
+            nameTraditional: facts.nameTraditional,
+            nameEn: facts.nameEn,
+            scientificName: facts.scientificName || rec.best!.scientificName,
+            taxon: facts.taxon,
+            habit: facts.habit,
+            features: facts.features,
+          }
+          setSpecies((prev) => (prev ? { ...prev, reveal } : prev))
+          setEnrichSource(facts.source)
+          setEnriching(false)
+        })
+      } else {
+        setEnriching(false)
+      }
     } finally {
       setBusy(false)
       if (cameraRef.current) cameraRef.current.value = ''
@@ -172,17 +193,14 @@ export function Detective() {
 
     const stageACorrectCount = stageA.filter((q) => stageAAnswers[q.id] === q.answerId).length
     const speciesCorrect = optionId === species.answerId
-    const rewardCandidates = species.profile
-      ? [speciesAsCartoon(species.profile), ...candidates.filter((c) => c.id !== species.profile!.id)]
-      : candidates
-    const { progress: next, newlyPlanted } = settleCase({
+    const { progress: next, earnedPlant: earned } = settleCase({
       stageACorrectCount,
       stageATotal: stageA.length,
       speciesCorrect,
-      candidates: rewardCandidates,
     })
     setProgress(next)
-    setReward(newlyPlanted)
+    setEarnedPlant(earned)
+    setReward(null)
   }
 
   const enterStageB = () => {
@@ -190,7 +208,6 @@ export function Detective() {
     setSoftPick(null)
     setSoftText('')
     setSoftAcked(false)
-    setReward(null)
     setPhase('stageB')
   }
 
@@ -205,9 +222,41 @@ export function Detective() {
     setSoftAcked(true)
   }
 
+  const finishCaseAndPlant = async () => {
+    if (!species) {
+      setPhase('done')
+      return
+    }
+    const baseTree = species.profile
+      ? speciesAsCartoon(species.profile)
+      : species.answerTree
+
+    let tree = { ...baseTree }
+    let thumb: string | null = null
+    if (previewUrl) {
+      const [palette, tiny] = await Promise.all([
+        paletteFromImageUrl(previewUrl),
+        tinyThumbFromImageUrl(previewUrl),
+      ])
+      if (palette) tree = { ...tree, ...palette }
+      thumb = tiny
+    }
+
+    const { progress: next, cartoon } = plantCaseTree({
+      tree,
+      scientificName: recognition?.best?.scientificName || species.reveal?.scientificName,
+      photoThumb: thumb,
+      force: true,
+    })
+    setProgress(next)
+    setReward(cartoon)
+    setRewardStamp(formatCaseStamp())
+    setPhase('done')
+  }
+
   const nextStageB = () => {
     if (index + 1 >= stageB.length) {
-      setPhase('done')
+      void finishCaseAndPlant()
       return
     }
     setIndex((i) => i + 1)
@@ -218,8 +267,8 @@ export function Detective() {
 
   const reset = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
+    enrichGen.current += 1
     setPreviewUrl(null)
-    setHint(null)
     setRecognition(null)
     setBlockMessage(null)
     setStageA([])
@@ -235,6 +284,10 @@ export function Detective() {
     setSoftText('')
     setSoftAcked(false)
     setReward(null)
+    setRewardStamp(null)
+    setEnriching(false)
+    setEnrichSource(null)
+    setEarnedPlant(false)
     setPhase('upload')
   }
 
@@ -346,6 +399,26 @@ export function Detective() {
           <p>
             你完成了识种与个性阅读两程。记住：即使两棵相邻的同种树，立地与姿势也可能截然不同——读树，是读「这一棵」。
           </p>
+          {reward && (
+            <div className="reward-toast case-planted">
+              <TreeCartoon tree={reward} size={64} />
+              <p>
+                已在本月林地种下 <strong>{reward.name}</strong>
+                {rewardStamp ? (
+                  <>
+                    <br />
+                    <span className="case-stamp">探案印记 · {rewardStamp}</span>
+                  </>
+                ) : null}
+                {!earnedPlant && (
+                  <>
+                    <br />
+                    <span className="muted-note">线索命中不多也无妨——完成阅读就会发芽。</span>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
           <div className="cta-row" style={{ justifyContent: 'center' }}>
             <button type="button" className="btn btn-moss" onClick={reset}>
               再探一棵
@@ -517,6 +590,15 @@ export function Detective() {
                 </p>
               </div>
 
+              {enriching && (
+                <p className="explain-text muted-note enrich-status">正在从百科补全种名与习性资料…</p>
+              )}
+              {!enriching && enrichSource && enrichSource !== 'local' && !species.profile && (
+                <p className="explain-text muted-note enrich-status">
+                  资料来源：{enrichSource === 'fallback' ? '本地回退（百科暂不可用）' : '维基百科 / Wikidata'}
+                </p>
+              )}
+
               {species.reveal && (
                 <dl className="species-facts">
                   <div className="species-facts-row">
@@ -585,21 +667,9 @@ export function Detective() {
                 </ul>
               </div>
 
-              {reward && (
-                <div className="reward-toast">
-                  <TreeCartoon tree={reward} size={48} />
-                  <p>
-                    在「我的林地」种下了 <strong>{reward.name}</strong>！
-                    <br />
-                    {reward.tip}
-                  </p>
-                </div>
-              )}
-              {!reward && (
-                <p className="explain-text muted-note">
-                  本次未种新树。多观察几轮线索，或答对树种推断，林地会陆续长起来。
-                </p>
-              )}
+              <p className="explain-text muted-note">
+                完成阶段 B 个性阅读后，会把「这一棵」种进本月林地，并盖上探案日期时间印记。
+              </p>
               <button type="button" className="btn btn-moss btn-block" onClick={enterStageB}>
                 进入阶段 B · 个性阅读
               </button>
