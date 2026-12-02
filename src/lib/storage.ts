@@ -5,7 +5,7 @@ const KEY = 'tree-detective-progress-v1'
 export type PlantedTree = {
   treeId: string
   plantedAt: number
-  reason: 'streak' | 'unlock' | 'first'
+  reason: 'streak' | 'unlock' | 'first' | 'case'
 }
 
 export type Progress = {
@@ -53,7 +53,63 @@ export function markTopicRead(topicId: string): Progress {
   return p
 }
 
-/** 答对一题：连击 + 可能种树 */
+function plantNext(
+  p: Progress,
+  candidates: CartoonTree[],
+  reason: PlantedTree['reason'],
+): CartoonTree | null {
+  const next = candidates.find((t) => !p.planted.some((x) => x.treeId === t.id))
+  if (!next) return null
+  p.planted = [
+    ...p.planted,
+    {
+      treeId: next.id,
+      plantedAt: Date.now(),
+      reason,
+    },
+  ]
+  if (!p.unlockedTreeIds.includes(next.id)) {
+    p.unlockedTreeIds = [...p.unlockedTreeIds, next.id]
+  }
+  return next
+}
+
+/**
+ * 整案结算：阶段 A 线索题 + 树种终局题全部答完后才调用。
+ * 不再在第一道叶型题后种树或揭晓树种。
+ */
+export function settleCase(args: {
+  stageACorrectCount: number
+  stageATotal: number
+  speciesCorrect: boolean
+  candidates: CartoonTree[]
+}): { progress: Progress; newlyPlanted: CartoonTree | null } {
+  const p = loadProgress()
+  let newlyPlanted: CartoonTree | null = null
+
+  const clueHits = args.stageACorrectCount + (args.speciesCorrect ? 1 : 0)
+  const clueTotal = args.stageATotal + 1
+  const majority = clueHits * 2 >= clueTotal
+
+  if (args.speciesCorrect || majority) {
+    p.streak += 1
+    p.totalCorrect += clueHits
+    p.bestStreak = Math.max(p.bestStreak, p.streak)
+    newlyPlanted = plantNext(
+      p,
+      args.candidates,
+      p.planted.length === 0 ? 'first' : 'case',
+    )
+  } else {
+    p.streak = 0
+  }
+
+  p.lastPlayedAt = new Date().toISOString()
+  saveProgress(p)
+  return { progress: p, newlyPlanted }
+}
+
+/** @deprecated per-question rewards — use settleCase after full Stage A + ID */
 export function recordAnswer(
   correct: boolean,
   candidates: CartoonTree[],
@@ -65,27 +121,9 @@ export function recordAnswer(
     p.streak += 1
     p.totalCorrect += 1
     p.bestStreak = Math.max(p.bestStreak, p.streak)
-
-    // 每连续 2 题正确，或首次正确 → 种一棵尚未种植的树
-    const shouldPlant =
-      p.totalCorrect === 1 || (p.streak > 0 && p.streak % 2 === 0)
-
+    const shouldPlant = p.totalCorrect === 1 || (p.streak > 0 && p.streak % 2 === 0)
     if (shouldPlant) {
-      const next = candidates.find((t) => !p.planted.some((x) => x.treeId === t.id))
-      if (next) {
-        p.planted = [
-          ...p.planted,
-          {
-            treeId: next.id,
-            plantedAt: Date.now(),
-            reason: p.totalCorrect === 1 ? 'first' : 'streak',
-          },
-        ]
-        if (!p.unlockedTreeIds.includes(next.id)) {
-          p.unlockedTreeIds = [...p.unlockedTreeIds, next.id]
-        }
-        newlyPlanted = next
-      }
+      newlyPlanted = plantNext(p, candidates, p.totalCorrect === 1 ? 'first' : 'streak')
     }
   } else {
     p.streak = 0

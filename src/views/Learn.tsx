@@ -1,3 +1,5 @@
+'use client'
+
 import { useState } from 'react'
 import { knowledgeTopics } from '../data/knowledge'
 import { markTopicRead } from '../lib/storage'
