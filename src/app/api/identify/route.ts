@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   }
 
   const apiKey = process.env.PLANTNET_API_KEY
-  const qaFixture = process.env.TREE_DETECTIVE_QA_FIXTURE === '1'
+  const qaFixture = !!process.env.TREE_DETECTIVE_QA_FIXTURE
 
   let form: FormData
   try {

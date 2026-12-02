@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 5173",
     "lint": "oxlint",
-    "check:quiz": "tsx scripts/check-dynamic-quiz.mts"
+    "check:quiz": "tsx scripts/check-dynamic-quiz.mts",
+    "check:enrich": "tsx scripts/check-wiki-enrich.mts"
   },
   "dependencies": {
     "next": "^15.5.29",
@@ -21,6 +22,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "oxlint": "^1.94.0",
+    "puppeteer-core": "^26.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }

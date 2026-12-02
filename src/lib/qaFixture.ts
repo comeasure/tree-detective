@@ -3,11 +3,15 @@ import { mapPlantNetToRecognition } from './plantnet'
 import type { RecognitionResult } from '../data/quizBank'
 
 /**
- * Local QA only: when PLANTNET_API_KEY is missing and TREE_DETECTIVE_QA_FIXTURE=1,
+ * Local QA only: when PLANTNET_API_KEY is missing and TREE_DETECTIVE_QA_FIXTURE is set,
  * synthesize PlantNet-shaped results from image bytes so product flows can be tested.
  * Never used in production publishes (fixture env unset).
+ *
+ * - `1` / `true`: rotate among library species
+ * - `unknown`: force an out-of-library hit (白冷杉 Abies concolor) to exercise wiki enrich
  */
 export async function qaFixtureRecognition(image: Blob): Promise<RecognitionResult> {
+  const mode = (process.env.TREE_DETECTIVE_QA_FIXTURE || '').toLowerCase()
   const buf = new Uint8Array(await image.arrayBuffer())
   if (buf.byteLength < 32) {
     return {
@@ -16,6 +20,34 @@ export async function qaFixtureRecognition(image: Blob): Promise<RecognitionResu
       candidates: [],
       message: '图片过小或已损坏，请换一张清晰的树木照片。',
       hint: { leafGuess: 'unknown', greenRatio: 0, brownRatio: 0, mode: 'teaching' },
+    }
+  }
+
+  if (mode === 'unknown') {
+    const mapped = mapPlantNetToRecognition({
+      results: [
+        {
+          score: 0.81,
+          species: {
+            scientificNameWithoutAuthor: 'Abies concolor',
+            commonNames: ['白冷杉', 'white fir'],
+            family: { scientificNameWithoutAuthor: 'Pinaceae' },
+          },
+        },
+        {
+          score: 0.09,
+          species: {
+            scientificNameWithoutAuthor: 'Abies alba',
+            commonNames: ['欧洲冷杉'],
+            family: { scientificNameWithoutAuthor: 'Pinaceae' },
+          },
+        },
+      ],
+      remainingIdentificationRequests: 499,
+    })
+    return {
+      ...mapped,
+      message: 'QA fixture · 模拟未入库种「白冷杉 Abies concolor」（TREE_DETECTIVE_QA_FIXTURE=unknown）',
     }
   }
 
