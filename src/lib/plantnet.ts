@@ -67,7 +67,10 @@ export function mapPlantNetToRecognition(data: PlantNetResponse): RecognitionRes
   }
 }
 
-/** Server-side PlantNet identify. Key never leaves the server. */
+/**
+ * Server-side PlantNet identify. Key never leaves the server.
+ * Caller must pass an already re-encoded image (no EXIF) — see stripImageMetadata.
+ */
 export async function identifyWithPlantNet(args: {
   apiKey: string
   image: Blob
@@ -75,6 +78,7 @@ export async function identifyWithPlantNet(args: {
   organ?: string
 }): Promise<RecognitionResult> {
   const form = new FormData()
+  // Prefer a neutral filename; never forward the original phone filename
   form.append('images', args.image, args.filename || 'tree.jpg')
   form.append('organs', args.organ || 'auto')
 
