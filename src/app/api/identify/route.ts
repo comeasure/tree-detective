@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     )
   }
 
-  const organ = String(form.get('organ') || 'auto')
+  const organ = String(form.get('organ') || 'leaf')
 
   let cleaned: { blob: Blob; filename: string }
   try {

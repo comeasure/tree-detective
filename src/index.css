@@ -740,6 +740,78 @@ a {
   font-weight: 600;
 }
 
+.reveal-species-caveat {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.species-facts {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.species-facts-row {
+  display: grid;
+  grid-template-columns: 5.5em 1fr;
+  gap: 8px 10px;
+  align-items: start;
+}
+
+.species-facts-row dt {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding-top: 0.15em;
+}
+
+.species-facts-row dd {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.species-facts-row dd[lang='la'] {
+  font-style: italic;
+}
+
+.capture-tip {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(47, 90, 66, 0.28);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.capture-tip-title {
+  margin: 0 0 4px;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: var(--moss);
+  font-weight: 600;
+}
+
+.capture-tip-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.capture-tip-text strong {
+  font-weight: 600;
+  color: var(--moss-deep);
+}
+
 .answer-review {
   margin: 4px 0 16px;
 }

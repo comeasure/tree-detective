@@ -1,6 +1,7 @@
 import {
   speciesLibrary,
   speciesAsCartoon,
+  speciesRevealFacts,
   type BarkType,
   type Branching,
   type LeafType,
@@ -8,6 +9,7 @@ import {
   type TreeForm,
 } from './species'
 import type { CartoonTree } from './trees'
+import { isZhCommonLabel, shortZhOptionLabel } from '../lib/zhLabel'
 
 export type QuizOption = {
   id: string
@@ -58,6 +60,19 @@ export type RecognitionResult = {
   remainingRequests?: number
   message?: string
   hint: VisionHint
+  /** Top hit below confident threshold — still usable as a soft reference */
+  lowConfidence?: boolean
+}
+
+export type SpeciesRevealFacts = {
+  nameZh: string
+  aliasesZh: string[]
+  nameTraditional: string
+  nameEn: string
+  scientificName: string
+  taxon: string
+  habit: string
+  features: string
 }
 
 const leafLabels: Record<LeafType | 'unclear', string> = {
@@ -268,7 +283,18 @@ export function pickStageBQuestions(): SoftQuestion[] {
   return [...stageBBank]
 }
 
-/** 终局「你所观察的树是…」：选项来自识种候选，而非固定银杏/梧桐 */
+function zhOptionFromCandidate(c: RecognitionCandidate): QuizOption | null {
+  const label = c.matched?.nameZh ?? shortZhOptionLabel(c.nameZh)
+  if (!isZhCommonLabel(label)) return null
+  // Skip placeholder labels for unmatched English/Latin hits
+  if (label.startsWith('未入库候选')) return null
+  return {
+    id: c.matched?.id ?? `sci:${c.scientificName}`,
+    label,
+  }
+}
+
+/** 终局「你所观察的树是…」：选项仅简体常用名；识种结果只是参考，可能有误 */
 export function buildSpeciesIdentityFromRecognition(recognition: RecognitionResult): {
   options: QuizOption[]
   answerId: string
@@ -276,38 +302,52 @@ export function buildSpeciesIdentityFromRecognition(recognition: RecognitionResu
   answerTree: CartoonTree
   explain: string
   profile: SpeciesProfile | null
+  reveal: SpeciesRevealFacts | null
+  lowConfidence: boolean
 } | null {
   const best = recognition.best
   if (!best) return null
 
   const profile = best.matched
-  const answerId = profile?.id ?? `sci:${best.scientificName}`
-  const answerLabel = profile?.nameZh ?? best.commonNames[0] ?? best.scientificName
+  // Without a Chinese common name we cannot build fair quiz options
+  const answerLabel = profile?.nameZh ?? (isZhCommonLabel(best.nameZh) ? best.nameZh : null)
+  if (!answerLabel) return null
 
-  const fromCandidates = recognition.candidates.slice(0, 5).map((c) => ({
-    id: c.matched?.id ?? `sci:${c.scientificName}`,
-    label: c.matched?.nameZh ?? c.commonNames[0] ?? c.scientificName,
-  }))
+  const answerId = profile?.id ?? `sci:${best.scientificName}`
+
+  const fromCandidates = recognition.candidates
+    .map(zhOptionFromCandidate)
+    .filter((o): o is QuizOption => !!o)
 
   // pad with library distractors of same leaf type when too few
   const leaf = profile?.leafType ?? recognition.hint.leafGuess
   const pads = speciesLibrary
     .filter((s) => (leaf === 'unknown' ? true : s.leafType === leaf) && s.id !== profile?.id)
-    .slice(0, 4)
+    .slice(0, 6)
     .map((s) => ({ id: s.id, label: s.nameZh }))
 
   const merged: QuizOption[] = []
   for (const opt of [...fromCandidates, ...pads]) {
+    if (!isZhCommonLabel(opt.label)) continue
     if (!merged.some((m) => m.id === opt.id || m.label === opt.label)) merged.push(opt)
   }
+
+  // Ensure the answer itself is present
+  if (!merged.some((m) => m.id === answerId)) {
+    merged.unshift({ id: answerId, label: answerLabel })
+  }
+
   const options = merged.slice(0, 5).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+
+  // Final safety: every option label must be Simplified Chinese only
+  if (options.some((o) => !isZhCommonLabel(o.label))) return null
 
   const answerTree: CartoonTree = profile
     ? speciesAsCartoon(profile)
     : {
         id: answerId,
         name: answerLabel,
-        tip: `${best.scientificName}（Pl@ntNet 候选）`,
+        tip: '识种引擎给出的参考候选，仍需用叶片与树皮线索自行核对。',
         leafType: recognition.hint.leafGuess === 'needle' ? 'needle' : 'broad',
         canopy: '#4f8a62',
         trunk: '#6b5344',
@@ -316,9 +356,27 @@ export function buildSpeciesIdentityFromRecognition(recognition: RecognitionResu
       }
 
   const scorePct = Math.round(best.score * 100)
+  const lowConfidence = recognition.lowConfidence ?? best.score < 0.55
+  const confidenceNote = lowConfidence
+    ? `置信约 ${scorePct}%（偏低，仅作参考，候选可能有误）`
+    : `置信约 ${scorePct}%（仍可能有误，请对照叶片与树皮）`
+
   const explain = profile
-    ? `Pl@ntNet 视觉识种首选「${answerLabel}」（${best.scientificName}，置信约 ${scorePct}%）。${profile.tip}相邻同种仍会因立地与姿势不同而长得不一样。`
-    : `Pl@ntNet 视觉识种首选「${answerLabel}」（${best.scientificName}，置信约 ${scorePct}%）。本种暂未收入本地性状卡通库，但仍以识种结果作为参考答案。`
+    ? `识种引擎参考结果偏「${answerLabel}」（拉丁名 ${best.scientificName}，${confidenceNote}）。${profile.tip}不要把排名第一当成定论——用你的观察去验证或推翻它。`
+    : `识种引擎参考结果偏「${answerLabel}」（拉丁名 ${best.scientificName}，${confidenceNote}）。本种暂未收入本地性状库；请继续用叶型、树皮等线索自行核对。`
+
+  const reveal: SpeciesRevealFacts | null = profile
+    ? speciesRevealFacts(profile)
+    : {
+        nameZh: answerLabel,
+        aliasesZh: [],
+        nameTraditional: '—',
+        nameEn: '—',
+        scientificName: best.scientificName,
+        taxon: '种属待核对',
+        habit: '资料不足，请结合实地观察判断立地与习性。',
+        features: '请优先核对叶片形态、着生方式与树皮纹理。',
+      }
 
   return {
     options,
@@ -327,6 +385,8 @@ export function buildSpeciesIdentityFromRecognition(recognition: RecognitionResu
     answerTree,
     explain,
     profile,
+    reveal,
+    lowConfidence,
   }
 }
 

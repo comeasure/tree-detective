@@ -1,6 +1,7 @@
 /**
  * 常见树木性状库：PlantNet 识种结果映射到这里，再按「这一棵的种」动态出题。
  * scientificName 用于匹配 Pl@ntNet 的 scientificNameWithoutAuthor。
+ * 展示优先用简体常用名（nameZh）；别名 / 繁体 / 英文 / 拉丁仅在揭晓资料中出现。
  */
 export type LeafType = 'broad' | 'needle'
 export type TreeForm = 'cone' | 'round' | 'column' | 'fan' | 'oval' | 'weeping' | 'irregular'
@@ -9,11 +10,23 @@ export type Branching = 'opposite' | 'alternate' | 'whorled'
 
 export type SpeciesProfile = {
   id: string
+  /** 简体常用名（测验选项与主标题只用这个） */
   nameZh: string
+  /** 别名（简体） */
+  aliasesZh: string[]
+  /** 繁体名 */
+  nameTraditional: string
+  /** 英文名 */
+  nameEn: string
   scientificName: string
   /** alternate scientific / common latin strings PlantNet may return */
   aliases: string[]
   familyZh: string
+  genusZh: string
+  /** 简单习性 */
+  habit: string
+  /** 简单特征 */
+  features: string
   leafType: LeafType
   leafHint: string
   form: TreeForm
@@ -33,9 +46,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'ginkgo',
     nameZh: '银杏',
+    aliasesZh: ['白果', '公孙树'],
+    nameTraditional: '銀杏',
+    nameEn: 'Ginkgo',
     scientificName: 'Ginkgo biloba',
     aliases: ['Ginkgo'],
     familyZh: '银杏科',
+    genusZh: '银杏属',
+    habit: '落叶乔木，耐寒耐旱，多孤植或行道种植，生长较慢、寿命极长。',
+    features: '扇形叶二裂或全缘，秋叶金黄；雌雄异株，种子俗称白果。',
     leafType: 'broad',
     leafHint: '扇形叶、二裂或全缘，秋季金黄',
     form: 'fan',
@@ -52,10 +71,16 @@ export const speciesLibrary: SpeciesProfile[] = [
   },
   {
     id: 'plane',
-    nameZh: '二球悬铃木（法国梧桐）',
+    nameZh: '法国梧桐',
+    aliasesZh: ['二球悬铃木', '悬铃木', '英桐'],
+    nameTraditional: '法國梧桐',
+    nameEn: 'London plane',
     scientificName: 'Platanus × hispanica',
     aliases: ['Platanus acerifolia', 'Platanus × acerifolia', 'Platanus orientalis', 'Platanus'],
     familyZh: '悬铃木科',
+    genusZh: '悬铃木属',
+    habit: '落叶大乔木，喜光耐修剪，广泛用作城市行道树。',
+    features: '掌状裂叶；树皮斑驳片状脱落，露出灰绿或乳白斑块。',
     leafType: 'broad',
     leafHint: '掌状裂叶，裂片较宽',
     form: 'round',
@@ -73,9 +98,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'camphor',
     nameZh: '香樟',
+    aliasesZh: ['樟树', '芳樟'],
+    nameTraditional: '香樟',
+    nameEn: 'Camphor tree',
     scientificName: 'Cinnamomum camphora',
     aliases: ['Camphora officinarum', 'Cinnamomum'],
     familyZh: '樟科',
+    genusZh: '樟属',
+    habit: '常绿乔木，喜温暖湿润，华南华东常见庭荫与行道树。',
+    features: '卵状椭圆形叶，搓叶有樟脑香；树冠浑圆，枝叶浓密。',
     leafType: 'broad',
     leafHint: '常绿卵状椭圆形叶，搓叶有樟脑香',
     form: 'oval',
@@ -93,9 +124,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'pine',
     nameZh: '马尾松',
+    aliasesZh: ['青松', '山松'],
+    nameTraditional: '馬尾松',
+    nameEn: 'Masson pine',
     scientificName: 'Pinus massoniana',
     aliases: ['Pinus', 'Pinus tabuliformis', 'Pinus thunbergii', 'Pinus densiflora'],
     familyZh: '松科',
+    genusZh: '松属',
+    habit: '常绿针叶乔木，喜光耐旱瘠，华南山地造林常见。',
+    features: '针叶通常两针一束；树皮深红褐、深纵裂；轮生分枝。',
     leafType: 'needle',
     leafHint: '针叶成束（通常两针一束）',
     form: 'cone',
@@ -113,9 +150,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'fir',
     nameZh: '杉木',
+    aliasesZh: ['沙木', '刺杉'],
+    nameTraditional: '杉木',
+    nameEn: 'Chinese fir',
     scientificName: 'Cunninghamia lanceolata',
     aliases: ['Cunninghamia', 'Cunninghamia konishii'],
     familyZh: '柏科',
+    genusZh: '杉木属',
+    habit: '常绿乔木，喜温暖湿润，长江以南山地造林主力树种。',
+    features: '披针形扁平叶螺旋着生；树冠尖塔形；树皮长条状纵裂。',
     leafType: 'needle',
     leafHint: '披针形扁平叶，螺旋着生',
     form: 'cone',
@@ -133,9 +176,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'cypress',
     nameZh: '侧柏',
+    aliasesZh: ['柏树', '香柏'],
+    nameTraditional: '側柏',
+    nameEn: 'Oriental arborvitae',
     scientificName: 'Platycladus orientalis',
     aliases: ['Thuja orientalis', 'Platycladus', 'Cupressus', 'Juniperus chinensis'],
     familyZh: '柏科',
+    genusZh: '侧柏属',
+    habit: '常绿乔木或灌木，耐干旱瘠薄，陵园、绿篱与山地常见。',
+    features: '鳞叶紧贴小枝；树形挺拔近圆柱或圆锥；小枝扁平。',
     leafType: 'needle',
     leafHint: '鳞叶紧贴小枝，或刺叶',
     form: 'column',
@@ -153,9 +202,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'willow',
     nameZh: '垂柳',
+    aliasesZh: ['杨柳', '倒栽柳'],
+    nameTraditional: '垂柳',
+    nameEn: 'Weeping willow',
     scientificName: 'Salix babylonica',
     aliases: ['Salix', 'Salix matsudana'],
     familyZh: '杨柳科',
+    genusZh: '柳属',
+    habit: '落叶乔木，喜水湿，河岸湖边与公园水景常见。',
+    features: '枝条细长下垂；叶狭长披针形，缘有细锯齿。',
     leafType: 'broad',
     leafHint: '狭长披针形叶，缘有细锯齿',
     form: 'weeping',
@@ -173,9 +228,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'maple',
     nameZh: '元宝枫',
+    aliasesZh: ['平基槭', '元宝槭'],
+    nameTraditional: '元寶楓',
+    nameEn: 'Shantung maple',
     scientificName: 'Acer truncatum',
     aliases: ['Acer', 'Acer palmatum', 'Acer buergerianum', 'Acer mono'],
     familyZh: '无患子科',
+    genusZh: '槭属',
+    habit: '落叶乔木，耐寒，华北常见庭荫与秋色树。',
+    features: '掌状裂叶，秋色红黄鲜明；对生分枝是槭属关键线索。',
     leafType: 'broad',
     leafHint: '掌状裂叶，秋色鲜明',
     form: 'round',
@@ -193,9 +254,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'metasequoia',
     nameZh: '水杉',
+    aliasesZh: ['水松婆'],
+    nameTraditional: '水杉',
+    nameEn: 'Dawn redwood',
     scientificName: 'Metasequoia glyptostroboides',
     aliases: ['Metasequoia'],
     familyZh: '柏科',
+    genusZh: '水杉属',
+    habit: '落叶针叶乔木，喜湿润，公园与水边成行列植常见。',
+    features: '扁平条形叶对生，秋冬落叶；树干通直，树冠尖塔形。',
     leafType: 'needle',
     leafHint: '扁平条形叶对生，秋冬落叶',
     form: 'cone',
@@ -213,9 +280,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'poplar',
     nameZh: '毛白杨',
+    aliasesZh: ['大叶杨', '白杨'],
+    nameTraditional: '毛白楊',
+    nameEn: 'Chinese white poplar',
     scientificName: 'Populus tomentosa',
     aliases: ['Populus', 'Populus alba', 'Populus nigra', 'Populus simonii'],
     familyZh: '杨柳科',
+    genusZh: '杨属',
+    habit: '落叶大乔木，速生喜光，华北防护林与行道常见。',
+    features: '三角状卵形叶，背面常有毛；树干通直，树冠较窄长。',
     leafType: 'broad',
     leafHint: '三角状卵形叶，背面常有毛',
     form: 'column',
@@ -233,9 +306,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'pagoda',
     nameZh: '国槐',
+    aliasesZh: ['槐树', '家槐'],
+    nameTraditional: '國槐',
+    nameEn: 'Japanese pagoda tree',
     scientificName: 'Styphnolobium japonicum',
     aliases: ['Sophora japonica', 'Styphnolobium'],
     familyZh: '豆科',
+    genusZh: '槐属',
+    habit: '落叶乔木，耐旱耐修剪，北方经典行道与庭荫树。',
+    features: '奇数羽状复叶；树冠宽卵形；树皮深纵裂暗灰。',
     leafType: 'broad',
     leafHint: '奇数羽状复叶，小叶卵形',
     form: 'round',
@@ -253,9 +332,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'ash',
     nameZh: '白蜡',
+    aliasesZh: ['梣树', '青榔木'],
+    nameTraditional: '白蠟',
+    nameEn: 'Chinese ash',
     scientificName: 'Fraxinus chinensis',
     aliases: ['Fraxinus', 'Fraxinus pennsylvanica'],
     familyZh: '木犀科',
+    genusZh: '梣属',
+    habit: '落叶乔木，耐水湿，河岸与北方行道常见。',
+    features: '奇数羽状复叶；对生分枝；树皮纵裂成网状。',
     leafType: 'broad',
     leafHint: '奇数羽状复叶',
     form: 'oval',
@@ -273,9 +358,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'cedar',
     nameZh: '雪松',
+    aliasesZh: ['喜马拉雅雪松'],
+    nameTraditional: '雪松',
+    nameEn: 'Deodar cedar',
     scientificName: 'Cedrus deodara',
     aliases: ['Cedrus', 'Cedrus atlantica'],
     familyZh: '松科',
+    genusZh: '雪松属',
+    habit: '常绿大乔木，喜凉爽湿润，公园与机关绿地常见孤植。',
+    features: '针叶簇生短枝、灰绿色；大枝平展，树冠尖塔分层。',
     leafType: 'needle',
     leafHint: '针叶簇生在短枝上，灰绿色',
     form: 'cone',
@@ -293,9 +384,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'magnolia',
     nameZh: '玉兰',
+    aliasesZh: ['白玉兰', '望春花'],
+    nameTraditional: '玉蘭',
+    nameEn: 'Yulan magnolia',
     scientificName: 'Yulania denudata',
     aliases: ['Magnolia denudata', 'Magnolia', 'Yulania'],
     familyZh: '木兰科',
+    genusZh: '玉兰属',
+    habit: '落叶乔木，喜光，早春先花后叶，庭园观赏常见。',
+    features: '倒卵形大叶全缘；树皮淡灰较平滑；花大洁白。',
     leafType: 'broad',
     leafHint: '倒卵形大叶，全缘',
     form: 'oval',
@@ -313,9 +410,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'oak',
     nameZh: '栓皮栎',
+    aliasesZh: ['软木栎', '粗皮栎'],
+    nameTraditional: '栓皮櫟',
+    nameEn: 'Chinese cork oak',
     scientificName: 'Quercus variabilis',
     aliases: ['Quercus', 'Quercus acutissima', 'Quercus aliena', 'Quercus fabri'],
     familyZh: '壳斗科',
+    genusZh: '栎属',
+    habit: '落叶乔木，喜光耐旱，山地次生林与公园常见。',
+    features: '叶缘有刺芒状锯齿；木栓层厚、树皮深纵裂柔软；坚果（橡子）。',
     leafType: 'broad',
     leafHint: '叶缘有刺芒状锯齿',
     form: 'round',
@@ -333,9 +436,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'paulownia',
     nameZh: '毛泡桐',
+    aliasesZh: ['泡桐', '紫花桐'],
+    nameTraditional: '毛泡桐',
+    nameEn: 'Princess tree',
     scientificName: 'Paulownia tomentosa',
     aliases: ['Paulownia', 'Paulownia fortunei'],
     familyZh: '泡桐科',
+    genusZh: '泡桐属',
+    habit: '落叶乔木，速生喜光，村庄与公路旁常见。',
+    features: '叶片巨大对生、心形至卵形；春花淡紫；树皮较平滑。',
     leafType: 'broad',
     leafHint: '叶片巨大、对生，心形至卵形',
     form: 'oval',
@@ -353,9 +462,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'elaeocarpus',
     nameZh: '杜英',
+    aliasesZh: ['山杜英'],
+    nameTraditional: '杜英',
+    nameEn: 'Japanese blueberry tree',
     scientificName: 'Elaeocarpus decipiens',
     aliases: ['Elaeocarpus', 'Elaeocarpus sylvestris'],
     familyZh: '杜英科',
+    genusZh: '杜英属',
+    habit: '常绿乔木，喜温暖湿润，南方行道与园区常见。',
+    features: '常绿整齐卵圆形树冠；老叶脱落前常变红，红绿相间醒目。',
     leafType: 'broad',
     leafHint: '常绿，老叶脱落前常变红',
     form: 'oval',
@@ -373,9 +488,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'liquidambar',
     nameZh: '枫香',
+    aliasesZh: ['路路通'],
+    nameTraditional: '楓香',
+    nameEn: 'Formosan gum',
     scientificName: 'Liquidambar formosana',
     aliases: ['Liquidambar', 'Liquidambar styraciflua'],
     familyZh: '八角枫科',
+    genusZh: '枫香属',
+    habit: '落叶乔木，喜光，南方山地与城市秋色树常见。',
+    features: '掌状三裂（偶五裂），秋色红艳；分枝互生（区别于槭树对生）。',
     leafType: 'broad',
     leafHint: '掌状三裂（偶五裂），秋色红艳',
     form: 'oval',
@@ -393,9 +514,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'zelkova',
     nameZh: '榉树',
+    aliasesZh: ['大叶榉', '榉榆'],
+    nameTraditional: '櫸樹',
+    nameEn: 'Japanese zelkova',
     scientificName: 'Zelkova serrata',
     aliases: ['Zelkova', 'Zelkova schneideriana'],
     familyZh: '榆科',
+    genusZh: '榉属',
+    habit: '落叶乔木，喜光，优质行道与庭荫树。',
+    features: '单叶互生，缘有整齐锯齿；树皮片状剥落、斑驳美观。',
     leafType: 'broad',
     leafHint: '单叶互生，缘有整齐锯齿',
     form: 'oval',
@@ -413,9 +540,15 @@ export const speciesLibrary: SpeciesProfile[] = [
   {
     id: 'celtis',
     nameZh: '朴树',
+    aliasesZh: ['沙朴', '青朴'],
+    nameTraditional: '樸樹',
+    nameEn: 'Chinese hackberry',
     scientificName: 'Celtis sinensis',
     aliases: ['Celtis', 'Celtis bungeana'],
     familyZh: '大麻科',
+    genusZh: '朴属',
+    habit: '落叶乔木，耐旱耐瘠，城乡绿化与野地常见。',
+    features: '叶基偏斜、三出脉明显；树皮平滑灰色；小枝曲折。',
     leafType: 'broad',
     leafHint: '叶基偏斜，三出脉明显',
     form: 'round',
@@ -444,7 +577,16 @@ export function matchSpeciesByScientific(
     if (names.some((n) => sci === n.toLowerCase() || sci.startsWith(n.toLowerCase() + ' ') || sci.includes(n.toLowerCase()))) {
       return sp
     }
-    if (commons.some((c) => c === sp.nameZh.toLowerCase() || sp.nameZh.includes(c) || c.includes(sp.nameZh.toLowerCase()))) {
+    const zhKeys = [sp.nameZh, ...sp.aliasesZh].map((n) => n.toLowerCase())
+    if (
+      commons.some(
+        (c) =>
+          zhKeys.some((z) => c === z || z.includes(c) || c.includes(z)) ||
+          c === sp.nameZh.toLowerCase() ||
+          sp.nameZh.includes(c) ||
+          c.includes(sp.nameZh.toLowerCase()),
+      )
+    ) {
       return sp
     }
   }
@@ -474,5 +616,19 @@ export function speciesAsCartoon(sp: SpeciesProfile) {
     trunk: sp.trunk,
     accent: sp.accent,
     shape: sp.shape,
+  }
+}
+
+/** 揭晓用的命名与简介资料 */
+export function speciesRevealFacts(sp: SpeciesProfile) {
+  return {
+    nameZh: sp.nameZh,
+    aliasesZh: sp.aliasesZh,
+    nameTraditional: sp.nameTraditional,
+    nameEn: sp.nameEn,
+    scientificName: sp.scientificName,
+    taxon: `${sp.familyZh} · ${sp.genusZh}`,
+    habit: sp.habit,
+    features: sp.features,
   }
 }

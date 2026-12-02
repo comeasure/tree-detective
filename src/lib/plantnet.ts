@@ -1,5 +1,11 @@
 import { matchSpeciesByScientific, type LeafType } from '../data/species'
 import type { RecognitionCandidate, RecognitionResult, VisionHint } from '../data/quizBank'
+import { pickZhCommonName } from './zhLabel'
+
+/** Below this, refuse to start a case — ask for a clearer leaf close-up. */
+export const PLANTNET_MIN_SCORE = 0.32
+/** At or above this, treat the top hit as a stronger (still fallible) reference. */
+export const PLANTNET_CONFIDENT_SCORE = 0.55
 
 type PlantNetSpecies = {
   scientificNameWithoutAuthor?: string
@@ -29,27 +35,81 @@ function inferLeafGuess(family?: string, scientific?: string): LeafType | 'unkno
   return 'unknown'
 }
 
-export function mapPlantNetToRecognition(data: PlantNetResponse): RecognitionResult {
-  const candidates: RecognitionCandidate[] = (data.results ?? []).slice(0, 8).map((r, index) => {
-    const scientificName =
-      r.species.scientificNameWithoutAuthor || r.species.scientificName || `unknown-${index}`
-    const commonNames = r.species.commonNames ?? []
-    const matched = matchSpeciesByScientific(scientificName, commonNames)
-    return {
-      id: matched?.id ?? `sci:${scientificName}`,
-      nameZh: matched?.nameZh ?? commonNames[0] ?? scientificName,
-      scientificName,
-      score: r.score,
-      commonNames,
-      matched,
-    }
-  })
+function toCandidate(r: PlantNetResult, index: number): RecognitionCandidate {
+  const scientificName =
+    r.species.scientificNameWithoutAuthor || r.species.scientificName || `unknown-${index}`
+  const commonNames = r.species.commonNames ?? []
+  const matched = matchSpeciesByScientific(scientificName, commonNames)
+  const nameZh =
+    matched?.nameZh ??
+    pickZhCommonName(commonNames) ??
+    // Never surface English/Latin as the primary Chinese display name
+    `未入库候选${index + 1}`
+  return {
+    id: matched?.id ?? `sci:${scientificName}`,
+    nameZh,
+    scientificName,
+    score: r.score,
+    commonNames,
+    matched,
+  }
+}
 
-  const best = candidates[0] ?? null
-  const leafGuess = best
-    ? best.matched?.leafType ??
-      inferLeafGuess(data.results?.[0]?.species.family?.scientificNameWithoutAuthor, best.scientificName)
-    : 'unknown'
+/**
+ * Prefer a library-matched candidate when PlantNet #1 is weak / unmatched
+ * and a nearby scored hit maps cleanly — still never treat any hit as gospel.
+ */
+function pickReferenceCandidate(candidates: RecognitionCandidate[]): RecognitionCandidate | null {
+  if (!candidates.length) return null
+  const top = candidates[0]!
+  if (top.score < PLANTNET_MIN_SCORE) return null
+
+  const matchedNearTop = candidates
+    .filter((c) => c.matched && c.score >= PLANTNET_MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+
+  if (top.matched && top.score >= PLANTNET_CONFIDENT_SCORE) return top
+
+  // If #1 is unmatched or soft, prefer a matched candidate within ~12% of top score
+  if (matchedNearTop.length) {
+    const bestMatched = matchedNearTop[0]!
+    if (!top.matched || top.score < PLANTNET_CONFIDENT_SCORE) {
+      if (bestMatched.score >= top.score - 0.12) return bestMatched
+    }
+  }
+
+  return top
+}
+
+export function mapPlantNetToRecognition(data: PlantNetResponse): RecognitionResult {
+  const candidates: RecognitionCandidate[] = (data.results ?? []).slice(0, 8).map(toCandidate)
+
+  const best = pickReferenceCandidate(candidates)
+  if (!best) {
+    const topScore = candidates[0] ? Math.round(candidates[0].score * 100) : 0
+    return {
+      provider: 'plantnet',
+      best: null,
+      candidates,
+      remainingRequests: data.remainingIdentificationRequests,
+      message:
+        candidates.length === 0
+          ? '未能从图片中识别出可靠树种。请改拍一张叶片近景（正面、完整、光线均匀），再试一次。'
+          : `识种置信偏低（最高约 ${topScore}%），不足以下定论。请优先补拍叶片近景，或换更清晰的树皮/全株照片后再试。`,
+      hint: { leafGuess: 'unknown', greenRatio: 0, brownRatio: 0, mode: 'plantnet' },
+      lowConfidence: true,
+    }
+  }
+
+  const leafGuess =
+    best.matched?.leafType ??
+    inferLeafGuess(
+      data.results?.find(
+        (r) =>
+          (r.species.scientificNameWithoutAuthor || r.species.scientificName) === best.scientificName,
+      )?.species.family?.scientificNameWithoutAuthor,
+      best.scientificName,
+    )
 
   const hint: VisionHint = {
     leafGuess,
@@ -64,6 +124,7 @@ export function mapPlantNetToRecognition(data: PlantNetResponse): RecognitionRes
     candidates,
     remainingRequests: data.remainingIdentificationRequests,
     hint,
+    lowConfidence: best.score < PLANTNET_CONFIDENT_SCORE,
   }
 }
 
@@ -80,7 +141,8 @@ export async function identifyWithPlantNet(args: {
   const form = new FormData()
   // Prefer a neutral filename; never forward the original phone filename
   form.append('images', args.image, args.filename || 'tree.jpg')
-  form.append('organs', args.organ || 'auto')
+  // Default to leaf — close-up foliage is the most reliable organ for trees
+  form.append('organs', args.organ || 'leaf')
 
   const url = new URL('https://my-api.plantnet.org/v2/identify/all')
   url.searchParams.set('api-key', args.apiKey)
@@ -124,8 +186,9 @@ export async function identifyWithPlantNet(args: {
       best: null,
       candidates: [],
       remainingRequests: data.remainingIdentificationRequests,
-      message: '未能从图片中识别出可靠树种，请换一张更清晰的叶片/树皮/全株照片。',
+      message: '未能从图片中识别出可靠树种。请改拍一张叶片近景（正面、完整、光线均匀），再试一次。',
       hint: { leafGuess: 'unknown', greenRatio: 0, brownRatio: 0, mode: 'plantnet' },
+      lowConfidence: true,
     }
   }
   return mapPlantNetToRecognition(data)

@@ -53,7 +53,8 @@ export async function analyzeTreeImage(file: File): Promise<{
 
   const form = new FormData()
   form.append('image', file)
-  form.append('organ', 'auto')
+  // Prefer leaf organ — close-up foliage is the most reliable cue for trees
+  form.append('organ', 'leaf')
 
   try {
     const res = await fetch('/api/identify', { method: 'POST', body: form })
