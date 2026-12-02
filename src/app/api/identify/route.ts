@@ -1,10 +1,20 @@
 import { identifyWithPlantNet } from '../../../lib/plantnet'
 import { qaFixtureRecognition } from '../../../lib/qaFixture'
+import {
+  MAX_IDENTIFY_BODY_BYTES,
+  clientIpFromRequest,
+  consumeIdentifyQuota,
+} from '../../../lib/rateLimit'
+import { stripImageMetadata } from '../../../lib/stripImageMeta'
 import type { RecognitionResult } from '../../../data/quizBank'
 
 export const runtime = 'nodejs'
 
-function unavailable(message: string, status = 503): Response {
+function unavailable(
+  message: string,
+  status = 503,
+  extraHeaders?: HeadersInit,
+): Response {
   const body: RecognitionResult = {
     provider: 'unavailable',
     best: null,
@@ -12,10 +22,26 @@ function unavailable(message: string, status = 503): Response {
     message,
     hint: { leafGuess: 'unknown', greenRatio: 0, brownRatio: 0, mode: 'teaching' },
   }
-  return Response.json(body, { status })
+  return Response.json(body, { status, headers: extraHeaders })
 }
 
 export async function POST(request: Request) {
+  // Reject oversized bodies before buffering the full multipart into memory
+  const contentLength = request.headers.get('content-length')
+  if (contentLength) {
+    const n = Number(contentLength)
+    if (Number.isFinite(n) && n > MAX_IDENTIFY_BODY_BYTES) {
+      return unavailable('图片过大，请压缩到 8MB 以内。', 413)
+    }
+  }
+
+  const quota = consumeIdentifyQuota(clientIpFromRequest(request))
+  if (!quota.ok) {
+    return unavailable(quota.message, quota.status, {
+      'Retry-After': String(quota.retryAfterSec),
+    })
+  }
+
   const apiKey = process.env.PLANTNET_API_KEY
   const qaFixture = process.env.TREE_DETECTIVE_QA_FIXTURE === '1'
 
@@ -31,7 +57,7 @@ export async function POST(request: Request) {
     return unavailable('请上传一张有效的树木照片（文件过小或为空）。', 400)
   }
   if (image.size > 8 * 1024 * 1024) {
-    return unavailable('图片过大，请压缩到 8MB 以内。', 400)
+    return unavailable('图片过大，请压缩到 8MB 以内。', 413)
   }
 
   const type = image.type || ''
@@ -39,7 +65,7 @@ export async function POST(request: Request) {
     return unavailable('仅支持图片文件（JPG / PNG / WEBP 等）。', 400)
   }
 
-  // Local product QA without a live PlantNet key
+  // Local product QA without a live PlantNet key (still rate-limited above)
   if (!apiKey && qaFixture) {
     const result = await qaFixtureRecognition(image)
     const status = result.provider === 'unavailable' ? 400 : 200
@@ -54,13 +80,19 @@ export async function POST(request: Request) {
   }
 
   const organ = String(form.get('organ') || 'auto')
-  const filename = image instanceof File && image.name ? image.name : 'tree.jpg'
+
+  let cleaned: { blob: Blob; filename: string }
+  try {
+    cleaned = await stripImageMetadata(image)
+  } catch {
+    return unavailable('无法处理该图片（可能已损坏），请换一张清晰照片。', 400)
+  }
 
   try {
     const result = await identifyWithPlantNet({
       apiKey,
-      image,
-      filename,
+      image: cleaned.blob,
+      filename: cleaned.filename,
       organ,
     })
     const status = result.provider === 'unavailable' ? 503 : 200
