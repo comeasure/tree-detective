@@ -21,7 +21,7 @@ export default function App() {
       {!hideNav && (
         <nav className="bottom-nav" aria-label="主导航">
           <NavLink to="/" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} end>
-            <strong>探</strong>
+            <strong>归</strong>
             首页
           </NavLink>
           <NavLink to="/learn" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>

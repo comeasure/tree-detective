@@ -14,7 +14,7 @@
   --line: rgba(30, 58, 47, 0.12);
   --glow-soft: rgba(111, 173, 126, 0.22);
 
-  --font-display: 'ZCOOL XiaoWei', 'Noto Serif SC', serif;
+  --font-display: 'Noto Serif SC', 'Songti SC', serif;
   --font-body: 'Noto Sans SC', system-ui, sans-serif;
 
   --radius: 14px;
@@ -355,26 +355,35 @@ a {
 
 .upload-zone {
   position: relative;
-  border: 1.5px dashed rgba(47, 90, 66, 0.35);
+  display: block;
+  border: 2px dashed rgba(47, 90, 66, 0.4);
   border-radius: var(--radius);
-  padding: 36px 20px;
+  padding: 48px 20px;
+  min-height: 180px;
   text-align: center;
-  background: rgba(255, 255, 255, 0.35);
-  transition: border-color 0.2s ease, background 0.2s ease;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(215, 232, 220, 0.45));
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .upload-zone:hover,
 .upload-zone:focus-within {
   border-color: var(--leaf);
-  background: rgba(255, 255, 255, 0.55);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(215, 232, 220, 0.6));
 }
 
 .upload-zone input {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
 }
 
 .upload-title {
