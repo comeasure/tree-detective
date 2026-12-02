@@ -443,9 +443,15 @@ export function Detective() {
           <div className="option-list" role="listbox" aria-label="树种选项">
             {species.options.map((opt) => {
               let cls = 'option'
+              let mark = ''
               if (speciesRevealed) {
-                if (opt.id === species.answerId) cls += ' correct'
-                else if (opt.id === speciesPick) cls += ' wrong'
+                if (opt.id === species.answerId) {
+                  cls += ' correct'
+                  mark = ' · 识种首选'
+                } else if (opt.id === speciesPick) {
+                  cls += ' wrong'
+                  mark = ' · 你的选择'
+                }
               } else if (opt.id === speciesPick) {
                 cls += ' picked'
               }
@@ -458,6 +464,7 @@ export function Detective() {
                   onClick={() => chooseSpecies(opt.id)}
                 >
                   {opt.label}
+                  {mark}
                 </button>
               )
             })}
@@ -468,7 +475,59 @@ export function Detective() {
               <p className="explain-label">
                 {speciesPick === species.answerId ? '推断接近识种结果' : '对照识种线索再看一眼'}
               </p>
+
+              <div className="reveal-species" aria-live="polite">
+                <p className="reveal-species-kicker">图片识种结果（不论对错都会揭晓）</p>
+                <p className="reveal-species-name">{species.answerLabel}</p>
+                {recognition?.best && (
+                  <p className="reveal-species-meta">
+                    {recognition.best.scientificName}
+                    {typeof recognition.best.score === 'number' && (
+                      <> · 置信约 {Math.round(recognition.best.score * 100)}%</>
+                    )}
+                    {recognition.provider === 'plantnet' ? ' · Pl@ntNet' : ''}
+                  </p>
+                )}
+                <p className="reveal-species-pick">
+                  你的选择：
+                  <strong>
+                    {species.options.find((o) => o.id === speciesPick)?.label ?? '未选择'}
+                  </strong>
+                  {speciesPick === species.answerId ? '（正确）' : '（有偏差）'}
+                </p>
+              </div>
+
               <p className="explain-text">{species.explain}</p>
+
+              <div className="answer-review">
+                <p className="explain-label">阶段 A · 线索题对照</p>
+                <p className="answer-review-lead">每题对照你的选择与标准答案（终局后才揭晓）。</p>
+                <ul className="answer-review-list">
+                  {stageA.map((q) => {
+                    const userId = stageAAnswers[q.id]
+                    const userLabel =
+                      q.options.find((o) => o.id === userId)?.label ?? (userId ? userId : '未作答')
+                    const correctLabel =
+                      q.options.find((o) => o.id === q.answerId)?.label ?? q.answerId
+                    const hit = userId === q.answerId
+                    return (
+                      <li key={q.id} className={`answer-review-item${hit ? ' hit' : ' miss'}`}>
+                        <p className="answer-review-prompt">{q.prompt}</p>
+                        <p className="answer-review-row">
+                          <span className="answer-review-tag">你的选择</span>
+                          {userLabel}
+                        </p>
+                        <p className="answer-review-row">
+                          <span className="answer-review-tag ok">标准答案</span>
+                          {correctLabel}
+                        </p>
+                        <p className="answer-review-explain">{q.explain}</p>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+
               {reward && (
                 <div className="reward-toast">
                   <TreeCartoon tree={reward} size={48} />
