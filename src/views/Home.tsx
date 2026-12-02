@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom'
+'use client'
+
+import Link from 'next/link'
 
 export function Home() {
   return (
@@ -20,10 +22,10 @@ export function Home() {
         <h1 className="brand">树木侦探</h1>
         <p className="hero-lead">先识种，再读个性。拍照或上传，像侦探一样观察「这一棵」。</p>
         <div className="cta-row">
-          <Link className="btn btn-primary" to="/detective">
+          <Link className="btn btn-primary" href="/detective">
             开始探案
           </Link>
-          <Link className="btn btn-ghost" to="/learn">
+          <Link className="btn btn-ghost" href="/learn">
             观察框架
           </Link>
         </div>

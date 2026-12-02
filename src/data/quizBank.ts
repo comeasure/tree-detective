@@ -1,4 +1,13 @@
-import { cartoonTrees, type CartoonTree } from './trees'
+import {
+  speciesLibrary,
+  speciesAsCartoon,
+  type BarkType,
+  type Branching,
+  type LeafType,
+  type SpeciesProfile,
+  type TreeForm,
+} from './species'
+import type { CartoonTree } from './trees'
 
 export type QuizOption = {
   id: string
@@ -9,7 +18,6 @@ export type QuizQuestion = {
   id: string
   prompt: string
   options: QuizOption[]
-  /** correct option id */
   answerId: string
   /** mid-quiz tip: observation skill only — never name a species */
   explain: string
@@ -23,87 +31,173 @@ export type SoftQuestion = {
   prompt: string
   kind: 'choice' | 'text'
   options?: QuizOption[]
-  /** soft reflection after the user responds */
   reflection: string
   placeholder?: string
 }
 
 export type VisionHint = {
-  leafGuess: 'broad' | 'needle' | 'unknown'
+  leafGuess: LeafType | 'unknown'
   greenRatio: number
   brownRatio: number
-  mode: 'heuristic' | 'teaching'
+  mode: 'plantnet' | 'heuristic' | 'teaching'
 }
 
-/** 阶段 A：侦探识种——有标准参考答案（叶型/树形/树皮等线索） */
-export const stageABank: QuizQuestion[] = [
-  {
-    id: 'q-leaf-type',
-    prompt: '从图中可见的叶子线索看，它更像哪一类？',
-    options: [
-      { id: 'broad', label: '阔叶（叶片较宽扁）' },
-      { id: 'needle', label: '针叶（细长如针或鳞片）' },
-      { id: 'unclear', label: '看不清叶子，先跳过' },
+export type RecognitionCandidate = {
+  id: string
+  nameZh: string
+  scientificName: string
+  score: number
+  commonNames: string[]
+  matched: SpeciesProfile | null
+}
+
+export type RecognitionResult = {
+  provider: 'plantnet' | 'unavailable'
+  best: RecognitionCandidate | null
+  candidates: RecognitionCandidate[]
+  remainingRequests?: number
+  message?: string
+  hint: VisionHint
+}
+
+const leafLabels: Record<LeafType | 'unclear', string> = {
+  broad: '阔叶（叶片较宽扁）',
+  needle: '针叶（细长如针、条形或鳞片）',
+  unclear: '看不清叶子，先跳过',
+}
+
+const formLabels: Record<TreeForm | 'irregular', string> = {
+  cone: '塔形 / 圆锥形',
+  round: '伞形 / 圆球形',
+  column: '柱形 / 窄长形',
+  fan: '扇形 / 开展形',
+  oval: '卵形 / 椭圆形树冠',
+  weeping: '枝条下垂（垂枝形）',
+  irregular: '不规则、偏冠或修剪过',
+}
+
+const barkLabels: Record<BarkType | 'hidden', string> = {
+  smooth: '较光滑或浅裂',
+  furrowed: '深纵裂、粗糙',
+  patchy: '斑驳、片状脱落',
+  exfoliating: '薄片状剥落',
+  corky: '木栓质、厚而软裂',
+  hidden: '被叶子挡住，看不清',
+}
+
+const branchLabels: Record<Branching | 'unclear', string> = {
+  opposite: '对生（左右成对）',
+  alternate: '互生（左右交错）',
+  whorled: '轮生（同层多枝）',
+  unclear: '角度或距离看不清',
+}
+
+function shuffleStable<T extends { id: string }>(items: T[], seed: string): T[] {
+  const scored = items.map((item, i) => {
+    let h = 0
+    const key = seed + item.id + i
+    for (let j = 0; j < key.length; j++) h = (h * 31 + key.charCodeAt(j)) >>> 0
+    return { item, h }
+  })
+  scored.sort((a, b) => a.h - b.h)
+  return scored.map((s) => s.item)
+}
+
+function pickDistractorIds<T extends string>(correct: T, all: T[], count: number, seed: string): T[] {
+  const rest = all.filter((x) => x !== correct)
+  const shuffled = shuffleStable(
+    rest.map((id) => ({ id })),
+    seed,
+  ).map((x) => x.id as T)
+  return shuffled.slice(0, count)
+}
+
+/** 根据识种结果动态生成阶段 A 线索题（答案绑定该树种性状，不是统一假题） */
+export function buildStageAFromSpecies(species: SpeciesProfile): QuizQuestion[] {
+  const seed = species.id
+
+  const leafOpts: LeafType[] = ['broad', 'needle']
+  const leafDistractors = pickDistractorIds(species.leafType, leafOpts, 1, seed + 'leaf')
+  const leafOptions = shuffleStable(
+    [
+      { id: species.leafType, label: leafLabels[species.leafType] },
+      ...leafDistractors.map((id) => ({ id, label: leafLabels[id] })),
+      { id: 'unclear', label: leafLabels.unclear },
     ],
-    answerId: 'broad',
-    explain: '阔叶与针叶是读树的第一把钥匙。先分清叶型，再往下追树形与树皮。',
-    topicId: 'leaf',
-    tags: ['leaf', 'broad'],
-  },
-  {
-    id: 'q-leaf-needle',
-    prompt: '这些叶子看起来更像？',
-    options: [
-      { id: 'needle', label: '针叶或鳞叶（松杉柏一类）' },
-      { id: 'broad', label: '宽大的阔叶' },
-      { id: 'mixed', label: '两种都有，像混交林' },
+    seed + 'leafopt',
+  )
+
+  const formPool: TreeForm[] = ['cone', 'round', 'column', 'fan', 'oval', 'weeping']
+  const formDistractors = pickDistractorIds(species.form, formPool, 2, seed + 'form')
+  const formOptions = shuffleStable(
+    [
+      { id: species.form, label: formLabels[species.form] },
+      ...formDistractors.map((id) => ({ id, label: formLabels[id] })),
     ],
-    answerId: 'needle',
-    explain: '针叶缩小表面积，利于保水；常与塔形、柱形轮廓一起出现。',
-    topicId: 'leaf',
-    tags: ['leaf', 'needle'],
-  },
-  {
-    id: 'q-form',
-    prompt: '整株树的轮廓更接近？',
-    options: [
-      { id: 'cone', label: '塔形 / 圆锥形' },
-      { id: 'round', label: '伞形 / 圆球形' },
-      { id: 'irregular', label: '不规则、偏冠或修剪过' },
+    seed + 'formopt',
+  )
+
+  const barkPool: BarkType[] = ['smooth', 'furrowed', 'patchy', 'exfoliating', 'corky']
+  const barkDistractors = pickDistractorIds(species.bark, barkPool, 2, seed + 'bark')
+  const barkOptions = shuffleStable(
+    [
+      { id: species.bark, label: barkLabels[species.bark] },
+      ...barkDistractors.map((id) => ({ id, label: barkLabels[id] })),
+      { id: 'hidden', label: barkLabels.hidden },
     ],
-    answerId: 'round',
-    explain: '树形是抢光策略的外现：开阔处阔叶常更圆展，林内或针叶树更易呈尖塔形。',
-    topicId: 'form',
-    tags: ['form'],
-  },
-  {
-    id: 'q-bark',
-    prompt: '如果能看见树干，树皮最像？',
-    options: [
-      { id: 'smooth', label: '较光滑或浅裂' },
-      { id: 'furrowed', label: '深纵裂、粗糙' },
-      { id: 'patchy', label: '斑驳、片状脱落' },
-      { id: 'hidden', label: '被叶子挡住，看不清' },
+    seed + 'barkopt',
+  )
+
+  const branchPool: Branching[] = ['opposite', 'alternate', 'whorled']
+  const branchDistractors = pickDistractorIds(species.branching, branchPool, 1, seed + 'br')
+  const branchOptions = shuffleStable(
+    [
+      { id: species.branching, label: branchLabels[species.branching] },
+      ...branchDistractors.map((id) => ({ id, label: branchLabels[id] })),
+      { id: 'unclear', label: branchLabels.unclear },
     ],
-    answerId: 'furrowed',
-    explain: '树皮纹理随年龄加深。光滑、深裂、斑驳脱落，各自指向不同的年龄与种类线索。',
-    topicId: 'bark',
-    tags: ['bark'],
-  },
-  {
-    id: 'q-branch',
-    prompt: '从可见的分枝方式看，更接近？',
-    options: [
-      { id: 'opposite', label: '对生（左右成对）' },
-      { id: 'alternate', label: '互生（左右交错）' },
-      { id: 'unclear', label: '角度或距离看不清' },
-    ],
-    answerId: 'alternate',
-    explain: '对生与互生是识种的重要枝干线索；看不清时，先记下「暂时未知」，别硬猜。',
-    topicId: 'form',
-    tags: ['branch'],
-  },
-]
+    seed + 'bropt',
+  )
+
+  return [
+    {
+      id: `q-leaf-${species.id}`,
+      prompt: '从图中可见的叶子线索看，它更像哪一类？',
+      options: leafOptions,
+      answerId: species.leafType,
+      explain: `先分清阔叶与针叶。${species.leafHint}——这是后续识种的第一步（此处暂不公布树名）。`,
+      topicId: 'leaf',
+      tags: ['leaf', species.leafType],
+    },
+    {
+      id: `q-form-${species.id}`,
+      prompt: '整株树的轮廓更接近？',
+      options: formOptions,
+      answerId: species.form,
+      explain: `树形反映抢光与立地策略。${species.formHint}`,
+      topicId: 'form',
+      tags: ['form'],
+    },
+    {
+      id: `q-bark-${species.id}`,
+      prompt: '如果能看见树干，树皮最像？',
+      options: barkOptions,
+      answerId: species.bark,
+      explain: `树皮纹理随年龄加深。${species.barkHint}`,
+      topicId: 'bark',
+      tags: ['bark'],
+    },
+    {
+      id: `q-branch-${species.id}`,
+      prompt: '从可见的分枝方式看，更接近？',
+      options: branchOptions,
+      answerId: species.branching,
+      explain: `对生 / 互生 / 轮生是重要枝干线索。${species.branchingHint}`,
+      topicId: 'form',
+      tags: ['branch'],
+    },
+  ]
+}
 
 /** 阶段 B：个性阅读——读「这一棵」的独特性 */
 export const stageBBank: SoftQuestion[] = [
@@ -170,97 +264,100 @@ export const stageBBank: SoftQuestion[] = [
   },
 ]
 
-/** 根据启发式线索挑选阶段 A 题（不含树种终局题） */
-export function pickStageAQuestions(hint: VisionHint): QuizQuestion[] {
-  const leafQ =
-    hint.leafGuess === 'needle'
-      ? stageABank.find((q) => q.id === 'q-leaf-needle')!
-      : stageABank.find((q) => q.id === 'q-leaf-type')!
-
-  const leafAdjusted: QuizQuestion = {
-    ...leafQ,
-    answerId:
-      hint.leafGuess === 'needle'
-        ? 'needle'
-        : hint.leafGuess === 'broad'
-          ? 'broad'
-          : leafQ.answerId,
-    explain:
-      hint.mode === 'heuristic'
-        ? `${leafQ.explain}（本次依据图片颜色/纹理启发式偏向「${
-            hint.leafGuess === 'needle' ? '针叶' : hint.leafGuess === 'broad' ? '阔叶' : '不明'
-          }」，仅供练习。）`
-        : leafQ.explain,
-  }
-
-  const formQ = stageABank.find((q) => q.id === 'q-form')!
-  const formAdjusted: QuizQuestion = {
-    ...formQ,
-    answerId:
-      hint.leafGuess === 'needle' ? 'cone' : hint.leafGuess === 'broad' ? 'round' : formQ.answerId,
-  }
-
-  const barkQ = stageABank.find((q) => q.id === 'q-bark')!
-  const branchQ = stageABank.find((q) => q.id === 'q-branch')!
-
-  return [leafAdjusted, formAdjusted, barkQ, branchQ]
-}
-
 export function pickStageBQuestions(): SoftQuestion[] {
   return [...stageBBank]
 }
 
-/** 根据叶型线索给出「你所观察的树是…」候选项与参考答案 */
-export function buildSpeciesIdentity(hint: VisionHint): {
+/** 终局「你所观察的树是…」：选项来自识种候选，而非固定银杏/梧桐 */
+export function buildSpeciesIdentityFromRecognition(recognition: RecognitionResult): {
   options: QuizOption[]
   answerId: string
+  answerLabel: string
   answerTree: CartoonTree
   explain: string
-} {
-  const pool =
-    hint.leafGuess === 'needle'
-      ? cartoonTrees.filter((t) => t.leafType === 'needle')
-      : hint.leafGuess === 'broad'
-        ? cartoonTrees.filter((t) => t.leafType === 'broad')
-        : cartoonTrees
+  profile: SpeciesProfile | null
+} | null {
+  const best = recognition.best
+  if (!best) return null
 
-  // 教学启发式：在匹配叶型的树中选一棵作参考答案，并混入干扰项
-  const answerTree =
-    hint.leafGuess === 'needle'
-      ? cartoonTrees.find((t) => t.id === 'pine')!
-      : hint.leafGuess === 'broad'
-        ? cartoonTrees.find((t) => t.id === 'ginkgo')!
-        : cartoonTrees.find((t) => t.id === 'camphor')!
+  const profile = best.matched
+  const answerId = profile?.id ?? `sci:${best.scientificName}`
+  const answerLabel = profile?.nameZh ?? best.commonNames[0] ?? best.scientificName
 
-  const distractors = pool.filter((t) => t.id !== answerTree.id).slice(0, 3)
-  const otherType =
-    answerTree.leafType === 'needle'
-      ? cartoonTrees.find((t) => t.leafType === 'broad')!
-      : cartoonTrees.find((t) => t.leafType === 'needle')!
+  const fromCandidates = recognition.candidates.slice(0, 5).map((c) => ({
+    id: c.matched?.id ?? `sci:${c.scientificName}`,
+    label: c.matched?.nameZh ?? c.commonNames[0] ?? c.scientificName,
+  }))
 
-  const mixed = [answerTree, ...distractors, otherType]
-  // 稳定打乱：按 id 排序再交错，避免每轮随机导致测试困难
-  const options = mixed
-    .filter((t, i, arr) => arr.findIndex((x) => x.id === t.id) === i)
-    .slice(0, 5)
-    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-    .map((t) => ({ id: t.id, label: t.name }))
+  // pad with library distractors of same leaf type when too few
+  const leaf = profile?.leafType ?? recognition.hint.leafGuess
+  const pads = speciesLibrary
+    .filter((s) => (leaf === 'unknown' ? true : s.leafType === leaf) && s.id !== profile?.id)
+    .slice(0, 4)
+    .map((s) => ({ id: s.id, label: s.nameZh }))
 
-  const leafLabel =
-    hint.leafGuess === 'needle' ? '针叶' : hint.leafGuess === 'broad' ? '阔叶' : '未明叶型'
+  const merged: QuizOption[] = []
+  for (const opt of [...fromCandidates, ...pads]) {
+    if (!merged.some((m) => m.id === opt.id || m.label === opt.label)) merged.push(opt)
+  }
+  const options = merged.slice(0, 5).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+
+  const answerTree: CartoonTree = profile
+    ? speciesAsCartoon(profile)
+    : {
+        id: answerId,
+        name: answerLabel,
+        tip: `${best.scientificName}（Pl@ntNet 候选）`,
+        leafType: recognition.hint.leafGuess === 'needle' ? 'needle' : 'broad',
+        canopy: '#4f8a62',
+        trunk: '#6b5344',
+        accent: '#6fad7e',
+        shape: 'round',
+      }
+
+  const scorePct = Math.round(best.score * 100)
+  const explain = profile
+    ? `Pl@ntNet 视觉识种首选「${answerLabel}」（${best.scientificName}，置信约 ${scorePct}%）。${profile.tip}相邻同种仍会因立地与姿势不同而长得不一样。`
+    : `Pl@ntNet 视觉识种首选「${answerLabel}」（${best.scientificName}，置信约 ${scorePct}%）。本种暂未收入本地性状卡通库，但仍以识种结果作为参考答案。`
 
   return {
     options,
-    answerId: answerTree.id,
+    answerId,
+    answerLabel,
     answerTree,
-    explain: `综合叶型（偏${leafLabel}）与常见城市/林地树种线索，本次教学参考答案是「${answerTree.name}」。${answerTree.tip}真实野外仍需对照更多特征；相邻同种也会长得不一样。`,
+    explain,
+    profile,
   }
 }
 
-/** @deprecated kept for any residual imports — prefer pickStageAQuestions */
+/** @deprecated */
+export function pickStageAQuestions(hint: VisionHint): QuizQuestion[] {
+  const fallback =
+    hint.leafGuess === 'needle'
+      ? speciesLibrary.find((s) => s.id === 'pine')!
+      : speciesLibrary.find((s) => s.id === 'camphor')!
+  return buildStageAFromSpecies(fallback)
+}
+
+/** @deprecated */
+export function buildSpeciesIdentity(hint: VisionHint) {
+  const fallback =
+    hint.leafGuess === 'needle'
+      ? speciesLibrary.find((s) => s.id === 'pine')!
+      : speciesLibrary.find((s) => s.id === 'ginkgo')!
+  return {
+    options: speciesLibrary.slice(0, 5).map((s) => ({ id: s.id, label: s.nameZh })),
+    answerId: fallback.id,
+    answerTree: speciesAsCartoon(fallback),
+    explain: fallback.tip,
+  }
+}
+
+/** @deprecated */
 export function pickQuestions(hint: VisionHint): QuizQuestion[] {
   return pickStageAQuestions(hint)
 }
 
 /** @deprecated */
-export const quizBank = stageABank
+export const quizBank: QuizQuestion[] = []
+export const stageABank: QuizQuestion[] = []
